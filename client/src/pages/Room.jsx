@@ -8,6 +8,7 @@ const Room = () => {
   const [remoteSocketId, setRemoteSocketId] = useState(null);
   const [myStream, setMyStream] = useState();
   const [remoteStream, setRemoteStream] = useState();
+  const [incomingOffer, setIncomingOffer] = useState(null);
 
   const socket = useSocketStore((state) => state.socket);
 
@@ -30,18 +31,30 @@ const Room = () => {
   const handleIncomingCall = useCallback(
     async ({ from, offer }) => {
       setRemoteSocketId(from);
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: true,
-      });
-      setMyStream(stream);
+      setIncomingOffer({ from, offer });
       console.log(`Incoming call from`, from, offer);
-      const ans = await peer.getAnswer(offer);
-      socket.emit("call-accepted", { to: from, ans });
     },
-    [socket]
+    []
   );
+
+  const answerCall = useCallback(async () => {
+    if (!incomingOffer) return;
+    const { from, offer } = incomingOffer;
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video: true,
+    });
+    setMyStream(stream);
+
+    for (const track of stream.getTracks()) {
+      peer.peer.addTrack(track, stream);
+    }
+
+    const ans = await peer.getAnswer(offer);
+    socket.emit("call-accepted", { to: from, ans });
+    setIncomingOffer(null);
+  }, [incomingOffer, socket]);
 
   const sendStream = useCallback(() => {
     for (const tarck of myStream.getTracks()) {
@@ -58,8 +71,6 @@ const Room = () => {
     [sendStream]
   );
 
-
-  
   const handleNegotiationNeeded = useCallback(async () => {
     const offer = await peer.getOffer();
     console.log("negoneeded");
@@ -147,12 +158,22 @@ const Room = () => {
             </button>
           )}
           {remoteSocketId ? (
-            <button
-              onClick={handleCall}
-              className="px-5 py-2 rounded-2xl bg-green-600 hover:bg-green-700 transition shadow-md"
-            >
-              📞 Call
-            </button>
+            <>
+              <button
+                onClick={handleCall}
+                className="px-5 py-2 rounded-2xl bg-green-600 hover:bg-green-700 transition shadow-md"
+              >
+                📞 Call
+              </button>
+              {incomingOffer && (
+                <button
+                  onClick={answerCall}
+                  className="px-5 py-2 rounded-2xl bg-yellow-600 hover:bg-yellow-700 transition shadow-md"
+                >
+                  ✅ Answer Call
+                </button>
+              )}
+            </>
           ) : (
             <span className="text-gray-400 italic">Connect user to call</span>
           )}
